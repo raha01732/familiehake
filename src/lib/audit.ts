@@ -12,6 +12,9 @@ export const AUDIT_ACTIONS = [
   "login_new_device",
   "account_locked",
   "account_unlocked",
+  "session_revoked",
+  "user_created",
+  "user_deleted",
   "access_denied",
   "role_change",
 

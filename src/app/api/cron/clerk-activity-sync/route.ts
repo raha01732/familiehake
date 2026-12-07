@@ -17,9 +17,8 @@ import * as Sentry from "@sentry/nextjs";
 import { clerkClient } from "@clerk/nextjs/server";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 import { logCronRun } from "@/lib/cron-jobs";
-import { logAudit } from "@/lib/audit";
-import { notify } from "@/lib/notify";
-import { mapClerkSession, normalizeClerkTimestamp, type AccountSession } from "@/lib/clerk-activity";
+import { alertAccountLocked, alertNewLogin, auditAccountUnlocked } from "@/lib/clerk-activity-alerts";
+import { mapClerkSession, normalizeClerkTimestamp } from "@/lib/clerk-activity";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -31,11 +30,6 @@ const CLERK_PAGE_SIZE = 100;
 
 function isoOrNull(ms: number | null): string | null {
   return ms != null ? new Date(ms).toISOString() : null;
-}
-
-function locationLabel(s: AccountSession): string | null {
-  const parts = [s.city, s.country].filter(Boolean);
-  return parts.length > 0 ? parts.join(", ") : null;
 }
 
 type SyncUser = { id: string; email: string | null; lastSignInAt: number | null; locked: boolean };
@@ -154,30 +148,7 @@ export async function GET(req: NextRequest) {
 
         const isNew = !knownSessionIds.has(s.sessionId);
         if (isNew && !isFirstRun && s.status === "active") {
-          const loc = locationLabel(s);
-          await logAudit({
-            action: "login_new_device",
-            actorUserId: user.id,
-            actorEmail: user.email,
-            target: user.id,
-            detail: {
-              sessionId: s.sessionId,
-              browser: s.browser,
-              device: s.device,
-              ipAddress: s.ipAddress,
-              location: loc,
-            },
-          });
-          await notify({
-            userId: user.id,
-            kind: "security",
-            title: "Neue Anmeldung erkannt",
-            body:
-              `Es wurde eine neue Anmeldung bei deinem Konto festgestellt:\n` +
-              `${s.browser} (${s.device})${loc ? ` aus ${loc}` : ""}.\n\n` +
-              `Warst das nicht du? Ändere umgehend dein Passwort und melde fremde Geräte ab.`,
-            link: "/",
-          });
+          await alertNewLogin(user, s);
           newDeviceAlerts += 1;
         }
       }
@@ -185,32 +156,10 @@ export async function GET(req: NextRequest) {
       // Konto-Sperre erkennen (Clerks Schutz bei zu vielen Fehlversuchen).
       const wasLocked = Boolean(stateRow?.locked);
       if (!isFirstRun && user.locked && !wasLocked) {
-        await logAudit({
-          action: "account_locked",
-          actorUserId: user.id,
-          actorEmail: user.email,
-          target: user.id,
-          detail: { reason: "clerk_lockout" },
-        });
-        await notify({
-          userId: user.id,
-          kind: "security",
-          title: "Konto vorübergehend gesperrt",
-          body:
-            "Dein Konto wurde nach mehreren fehlgeschlagenen Anmeldeversuchen " +
-            "vorübergehend gesperrt. Falls du das nicht warst, könnte jemand " +
-            "versucht haben, sich anzumelden.",
-          link: "/",
-        });
+        await alertAccountLocked(user);
         lockAlerts += 1;
       } else if (!isFirstRun && !user.locked && wasLocked) {
-        await logAudit({
-          action: "account_unlocked",
-          actorUserId: user.id,
-          actorEmail: user.email,
-          target: user.id,
-          detail: { reason: "clerk_lockout_cleared" },
-        });
+        await auditAccountUnlocked(user);
       }
 
       // Zustand fortschreiben.

@@ -27,6 +27,9 @@ const isPublicRoute = createRouteMatcher([
   // QStash-Callbacks: Auth ausschließlich über QStash-Signatur
   "/api/qstash(.*)",
 
+  // Clerk-Webhooks: Auth ausschließlich über Svix-Signatur
+  "/api/webhooks/clerk",
+
   // Tracking-Pixel/-Redirects: per Token identifiziert, ohne Login erreichbar
   "/api/track(.*)",
 
@@ -68,6 +71,7 @@ const MAINTENANCE_BYPASS_PREFIXES = [
   "/api/sentry-tunnel",
   "/api/cron",
   "/api/qstash",
+  "/api/webhooks/clerk",
 ];
 
 async function handleMaintenanceMode(req: NextRequest) {
