@@ -3,6 +3,29 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
+import { currentUser } from "@clerk/nextjs/server";
+import { assertAccessOrThrow, getSessionInfo } from "@/lib/auth";
+import { getRoleFromPublicMetadata } from "@/lib/clerk-role";
+import { env } from "@/lib/env";
+
+/** Nutzer mit Zugriff auf den Dispoplaner (Rolle laut access_rules). */
+async function assertDispoAccess() {
+  await assertAccessOrThrow("tools/dispoplaner");
+}
+
+/**
+ * Löschen ist – wie in der Oberfläche – nur Admins erlaubt:
+ * Superadmin, Rolle "admin" (Supabase) oder Clerk-Metadata-Rolle "admin".
+ */
+async function assertDispoAdmin() {
+  await assertDispoAccess();
+  const session = await getSessionInfo();
+  if (session.isSuperAdmin || session.roles.some((r) => r.name.toLowerCase() === "admin")) return;
+  const user = await currentUser();
+  const role = user ? getRoleFromPublicMetadata(user.publicMetadata) : null;
+  if (user && (role === "admin" || user.id === env().PRIMARY_SUPERADMIN_ID)) return;
+  throw new Error("FORBIDDEN_ADMIN_ONLY");
+}
 
 type ShowWithMovie = {
   start_time: string;
@@ -10,6 +33,7 @@ type ShowWithMovie = {
 };
 
 export async function addMovieAction(formData: FormData) {
+  await assertDispoAccess();
   const title = String(formData.get("title") || "").trim();
   const runtime = Number(formData.get("runtime") || 0);
   const preShowRaw = formData.get("pre_show");
@@ -21,6 +45,7 @@ export async function addMovieAction(formData: FormData) {
 }
 
 export async function updateMovieAction(formData: FormData) {
+  await assertDispoAccess();
   const id = Number(formData.get("id"));
   const title = String(formData.get("title") || "").trim();
   const runtime = Number(formData.get("runtime") || 0);
@@ -33,6 +58,7 @@ export async function updateMovieAction(formData: FormData) {
 }
 
 export async function deleteMovieAction(formData: FormData) {
+  await assertDispoAdmin();
   const id = Number(formData.get("id"));
   if (!id) return;
   const sb = createAdminClient();
@@ -41,6 +67,7 @@ export async function deleteMovieAction(formData: FormData) {
 }
 
 export async function addShowAction(formData: FormData) {
+  await assertDispoAccess();
   const hall = Number(formData.get("hall"));
   const dateStr = String(formData.get("date"));
   const timeStr = String(formData.get("time"));
@@ -79,6 +106,7 @@ export async function addShowAction(formData: FormData) {
 }
 
 export async function deleteShowAction(formData: FormData) {
+  await assertDispoAdmin();
   const id = Number(formData.get("id"));
   if (!id) return;
   const sb = createAdminClient();

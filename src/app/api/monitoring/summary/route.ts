@@ -3,10 +3,16 @@ import { fetchClerkStats } from "@/lib/clerk-metrics";
 import { fetchSentryStats } from "@/lib/sentry-metrics";
 import { getStorageUsageSummary } from "@/lib/stats";
 import { NextResponse } from "next/server";
+import { canAccess } from "@/lib/auth";
 
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 export async function GET() {
+  // Gleiche Berechtigung wie die Monitoring-Seite selbst (Route-Key "monitoring").
+  if (!(await canAccess("monitoring"))) {
+    return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+  }
+
   const [clerkResult, sentryResult, storageResult] = await Promise.allSettled([
     fetchClerkStats(),
     fetchSentryStats(),

@@ -9,6 +9,8 @@ import { applyRateLimit } from "@/lib/ratelimit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
 function safeFileName(name: string) {
   // sehr defensiv: keine Pfadtrenner, kontrollierte Länge
   const base = name.replace(/[/\\]/g, "_").replace(/\s+/g, " ").trim();
@@ -46,8 +48,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "missing_file" }, { status: 400 });
     }
 
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json({ ok: false, error: "file_too_large" }, { status: 413 });
+    }
+
     const fileName = safeFileName(file.name || "upload.bin");
-    const contentType = file.type || "application/octet-stream";
+    const contentType = (file.type || "application/octet-stream").slice(0, 120);
     const size = typeof (file as any).size === "number" ? (file as any).size : undefined;
 
     // Speicherpfad konstruieren (eindeutig, gruppiert)

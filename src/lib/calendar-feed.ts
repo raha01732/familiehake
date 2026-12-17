@@ -3,6 +3,8 @@
 // SSRF-Schutz) und gecachter ICS-Abruf über Redis (kurzer TTL für hohe
 // Aktualität ohne externe Server zu überlasten).
 import { createHash } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { getCachedJson, setCachedJson } from "@/lib/redis";
 import { APP_NAME_SLUG } from "@/lib/app-name";
 
@@ -49,6 +51,33 @@ export function normalizeFeedUrl(raw: string): string | null {
   return u.toString();
 }
 
+const MAX_REDIRECTS = 3;
+
+function isPrivateIp(ip: string): boolean {
+  const v = ip.toLowerCase();
+  if (v.startsWith("::ffff:")) return isPrivateIp(v.slice(7));
+  if (isIP(v) === 4) {
+    const [a, b] = v.split(".").map(Number);
+    return (
+      a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) || a >= 224
+    );
+  }
+  return v === "::" || v === "::1" || v.startsWith("fe80:") || v.startsWith("fc") || v.startsWith("fd");
+}
+
+/** Löst den Host auf und lehnt ab, wenn irgendeine Adresse intern/privat ist. */
+async function isPublicHost(url: string): Promise<boolean> {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  try {
+    const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+    return addrs.length > 0 && addrs.every((a) => !isPrivateIp(a.address));
+  } catch {
+    return false;
+  }
+}
+
 export type FeedFetchResult = {
   ics: string | null;
   error: string | null;
@@ -65,15 +94,28 @@ export async function fetchIcsCached(url: string): Promise<FeedFetchResult> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      redirect: "follow",
-      cache: "no-store",
-      headers: {
-        "User-Agent": `${APP_NAME_SLUG}-Calendar/1.0`,
-        Accept: "text/calendar, text/plain, */*",
-      },
-    });
+    // Weiterleitungen manuell verfolgen und jedes Ziel erneut prüfen (SSRF-Schutz).
+    let current = url;
+    let res: Response | null = null;
+    for (let i = 0; i <= MAX_REDIRECTS; i++) {
+      if (!normalizeFeedUrl(current) || !(await isPublicHost(current))) {
+        return { ics: null, error: "Feed-URL nicht zulässig", fromCache: false };
+      }
+      res = await fetch(current, {
+        signal: controller.signal,
+        redirect: "manual",
+        cache: "no-store",
+        headers: {
+          "User-Agent": `${APP_NAME_SLUG}-Calendar/1.0`,
+          Accept: "text/calendar, text/plain, */*",
+        },
+      });
+      const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!loc) break;
+      current = new URL(loc, current).toString();
+      res = null;
+    }
+    if (!res) return { ics: null, error: "Zu viele Weiterleitungen", fromCache: false };
     if (!res.ok) return { ics: null, error: `HTTP ${res.status}`, fromCache: false };
 
     const text = await res.text();

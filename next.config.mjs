@@ -3,6 +3,8 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig = {
   reactStrictMode: true,
+  // Nicht bündeln: unzipper lädt optional @aws-sdk/client-s3, das Turbopack nicht auflösen kann.
+  serverExternalPackages: ["exceljs", "unzipper"],
   experimental: {
     serverActions: { bodySizeLimit: "2mb" },
   },

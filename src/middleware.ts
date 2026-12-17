@@ -109,6 +109,9 @@ function handlePreviewProtection(req: NextRequest) {
 }
 
 /** Security Headers (CSP etc.) */
+// 'unsafe-eval' braucht nur der Next-Dev-Server (React Refresh), nicht der Production-Build.
+const SCRIPT_EVAL = process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'";
+
 function withSecurityHeaders(res: NextResponse) {
   res.headers.set(
     "Content-Security-Policy",
@@ -117,7 +120,7 @@ function withSecurityHeaders(res: NextResponse) {
       "img-src 'self' data: blob: https://images.clerk.dev https://img.clerk.com https://clerk.familiehake.de;",
       "style-src 'self' 'unsafe-inline';",
       "font-src 'self' data:;",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.clerk.com https://*.clerk.services https://*.clerk.accounts.dev https://clerk.familiehake.de https://vercel.live;",
+      `script-src 'self' 'unsafe-inline'${SCRIPT_EVAL} https://*.clerk.com https://*.clerk.services https://*.clerk.accounts.dev https://clerk.familiehake.de https://vercel.live;`,
       "worker-src 'self' blob:;",
       // Hinweis: 'self' deckt deinen Tunnel /api/sentry-tunnel ab
       "connect-src 'self' https://*.clerk.com https://*.clerk.services https://*.clerk.accounts.dev https://clerk.familiehake.de https://*.supabase.co https://*.ingest.sentry.io;",
