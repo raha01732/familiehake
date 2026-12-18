@@ -1,4 +1,5 @@
 // src/app/api/tasks/[id]/route.ts
+import { canAccessRoute } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,6 +24,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/tasks"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const { id } = await ctx.params;
 
@@ -188,6 +190,7 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/tasks"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const { id } = await ctx.params;
   const sb = createAdminClient();

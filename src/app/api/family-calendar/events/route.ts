@@ -4,6 +4,7 @@
 // Termine fuer alle an (voll geteilt, wie tools/tasks). Bewusst
 // unverschluesselt - anders als der persoenliche Kalender, da die Inhalte
 // ohnehin fuer die ganze Familie sichtbar sein sollen.
+import { canAccessRoute } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/family-calendar"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const sb = createAdminClient();
   const { data, error } = await sb
@@ -48,6 +50,7 @@ export async function POST(req: NextRequest) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/family-calendar"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   let body: {
     title?: string;

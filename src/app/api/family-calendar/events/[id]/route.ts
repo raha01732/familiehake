@@ -2,6 +2,7 @@
 // Bearbeiten (PUT) und Loeschen (DELETE) eines geteilten Familientermins.
 // Voll geteilt: jeder Termin ist fuer jeden mit Zugriff bearbeitbar, keine
 // Eigentuemerschaftspruefung (wie tools/tasks).
+import { canAccessRoute } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -27,6 +28,7 @@ export async function PUT(req: NextRequest, ctx: RouteContext) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/family-calendar"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const { id } = await ctx.params;
   if (!id) return NextResponse.json({ ok: false, error: "missing id" }, { status: 400 });
@@ -90,6 +92,7 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/family-calendar"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const { id } = await ctx.params;
   if (!id) return NextResponse.json({ ok: false, error: "missing id" }, { status: 400 });

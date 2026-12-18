@@ -4,6 +4,7 @@
 // hier komplett ueber unseren eigenen Code (Service-Role-Client, keine
 // Storage-RLS), ein separater Bucket ist daher die einzige echte
 // Sicherheitsgrenze zwischen privaten und geteilten Dateien.
+import { canAccessRoute } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -32,6 +33,9 @@ export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) {
     return NextResponse.redirect(new URL("/", req.url), 302);
+  }
+  if (!(await canAccessRoute("tools/family-storage"))) {
+    return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
 
   try {

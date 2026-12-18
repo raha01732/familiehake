@@ -4,13 +4,13 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { currentUser } from "@clerk/nextjs/server";
-import { assertAccessOrThrow, getSessionInfo } from "@/lib/auth";
+import { canAccessRoute, getSessionInfo } from "@/lib/auth";
 import { getRoleFromPublicMetadata } from "@/lib/clerk-role";
 import { env } from "@/lib/env";
 
 /** Nutzer mit Zugriff auf den Dispoplaner (Rolle laut access_rules). */
 async function assertDispoAccess() {
-  await assertAccessOrThrow("tools/dispoplaner");
+  if (!(await canAccessRoute("tools/dispoplaner"))) throw new Error("FORBIDDEN_ROLE");
 }
 
 /**

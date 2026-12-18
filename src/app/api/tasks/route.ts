@@ -1,4 +1,5 @@
 // src/app/api/tasks/route.ts
+import { canAccessRoute } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -92,6 +93,7 @@ export async function GET(req: NextRequest) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/tasks"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const sb = createAdminClient();
   const { data: taskRows, error: taskErr } = await sb
@@ -145,6 +147,7 @@ export async function POST(req: NextRequest) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await canAccessRoute("tools/tasks"))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   let body: {
     title: string;

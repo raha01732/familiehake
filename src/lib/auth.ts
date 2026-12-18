@@ -1,4 +1,5 @@
 // src/lib/auth.ts
+import { getRouteDefaultAccess } from "@/lib/access-map";
 import { currentUser } from "@clerk/nextjs/server";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -159,6 +160,22 @@ const getSessionInfoCached = cache(async (): Promise<SessionInfo> => {
 /** Session + Rollen & Berechtigungen aus Clerk + Supabase holen (request-lokal memoized) */
 export async function getSessionInfo(): Promise<SessionInfo> {
   return getSessionInfoCached();
+}
+
+/**
+ * Zugriffsprüfung für API-Routen und Server Actions – exakt wie <RoleGate>:
+ * Superadmin immer, sonst access_rules der Rolle(n), sonst Fallback-Matrix.
+ * Die Seiten sind per RoleGate geschützt; ohne diese Prüfung wären die
+ * zugehörigen API-Routen für jede eingeloggte Rolle direkt aufrufbar.
+ */
+export async function canAccessRoute(routeKey: string): Promise<boolean> {
+  const session = await getSessionInfo();
+  if (!session.signedIn) return false;
+  if (session.isSuperAdmin) return true;
+  const key = routeKey.replace(/^\/+/, "").replace(/\/{2,}/g, "/").trim();
+  if (session.permissions[key] ?? session.permissions[`/${key}`]) return true;
+  const role = session.primaryRole?.name?.toLowerCase() ?? "user";
+  return getRouteDefaultAccess(key, role) === true;
 }
 
 export async function canAccess(routeKey: string): Promise<boolean> {
